@@ -4,13 +4,48 @@ import {
   Link,
   createRootRouteWithContext,
   useRouter,
+  useRouterState,
   HeadContent,
   Scripts,
 } from "@tanstack/react-router";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
+
+function searchHasHandoffToken(search: unknown): boolean {
+  if (typeof search === "string") {
+    const raw = search.startsWith("?") ? search.slice(1) : search;
+    const params = new URLSearchParams(raw);
+    return params.has("token") || params.has("tenms_token");
+  }
+  if (search && typeof search === "object") {
+    const obj = search as Record<string, unknown>;
+    return (
+      (obj.token != null && String(obj.token).length > 0) ||
+      (obj.tenms_token != null && String(obj.tenms_token).length > 0)
+    );
+  }
+  return false;
+}
+
+function stripHandoffParams(search: unknown): Record<string, unknown> {
+  const next: Record<string, unknown> = {};
+  if (typeof search === "string") {
+    const raw = search.startsWith("?") ? search.slice(1) : search;
+    new URLSearchParams(raw).forEach((value, key) => {
+      if (key !== "token" && key !== "tenms_token") next[key] = value;
+    });
+    return next;
+  }
+  if (search && typeof search === "object") {
+    for (const [key, value] of Object.entries(search as Record<string, unknown>)) {
+      if (key === "token" || key === "tenms_token") continue;
+      if (value !== undefined) next[key] = value;
+    }
+  }
+  return next;
+}
 
 function NotFoundComponent() {
   return (
@@ -120,13 +155,61 @@ function RootShell({ children }: { children: ReactNode }) {
   );
 }
 
+function HandoffGate({ children }: { children: ReactNode }) {
+  const router = useRouter();
+  const location = useRouterState({ select: (s) => s.location });
+  const needsHandoff = searchHasHandoffToken(location.search);
+  const [ready, setReady] = useState(!needsHandoff);
+
+  useEffect(() => {
+    if (!needsHandoff) {
+      setReady(true);
+      return;
+    }
+
+    let cancelled = false;
+
+    (async () => {
+      const { completeTokenHandoff } = await import("@/lib/sdk-auth");
+      await completeTokenHandoff();
+      if (cancelled) return;
+
+      await router.navigate({
+        to: location.pathname,
+        search: stripHandoffParams(location.search),
+        replace: true,
+      });
+
+      if (!cancelled) setReady(true);
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+    // Run once when a handoff token is present in the initial search.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional one-shot gate
+  }, [needsHandoff]);
+
+  if (!ready) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background px-4">
+        <p className="bn text-sm text-muted-foreground">লগইন সম্পন্ন হচ্ছে...</p>
+      </div>
+    );
+  }
+
+  return children;
+}
+
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
 
   return (
     <QueryClientProvider client={queryClient}>
-      {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-      <Outlet />
+      <HandoffGate>
+        {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
+        <Outlet />
+      </HandoffGate>
     </QueryClientProvider>
   );
 }
