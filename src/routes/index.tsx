@@ -22,7 +22,8 @@ import {
 import { SiteHeader } from "@/components/SiteHeader";
 import { Certificate } from "@/components/Certificate";
 import { Logo } from "@/components/Logo";
-import { isTenmsAuthConfigured, loginWithTenms, useTenmsUser } from "@/lib/tenms-auth";
+import { isTenmsAuthConfigured, useTenmsUser } from "@/lib/tenms-auth";
+import { loginWithTenms } from "@/lib/sdk-auth";
 import { useNavigate } from "@tanstack/react-router";
 import { Toaster, toast } from "sonner";
 import trophy from "@/assets/trophy-books.png";

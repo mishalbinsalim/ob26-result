@@ -1,19 +1,23 @@
 /**
- * 10 Minute School login SDK integration point.
+ * The app's 10 Minute School session (who is logged in). SDK-free so any page can
+ * read it cheaply; login/logout/handoff live in `@/lib/sdk-auth`.
  *
- * Fill these in `.env` (they are public, client-side values):
- *   VITE_TENMS_AUTH_URL=https://<10ms-login-endpoint>/authorize
- *   VITE_TENMS_CLIENT_ID=<client id>
- *
- * The popup must finish on this app's `/auth/callback` route, which forwards
- * the signed-in user back to the opener window.
+ * Set in `.env` (public, client-side): VITE_TENMS_CLIENT_ID=<client id>
  */
 import { useEffect, useState } from "react";
 
-export const TENMS_AUTH_URL = import.meta.env.VITE_TENMS_AUTH_URL as string | undefined;
-export const TENMS_CLIENT_ID = import.meta.env.VITE_TENMS_CLIENT_ID as string | undefined;
+/**
+ * Bracket access so Vite does not statically replace + dead-code-eliminate the
+ * login paths when VITE_TENMS_CLIENT_ID is unset at build time.
+ */
+export function getTenmsClientId(): string {
+  const value = (import.meta.env as ImportMetaEnv & Record<string, string | undefined>)[
+    "VITE_TENMS_CLIENT_ID"
+  ];
+  return typeof value === "string" ? value.trim() : "";
+}
 
-export const isTenmsAuthConfigured = () => Boolean(TENMS_AUTH_URL && TENMS_CLIENT_ID);
+export const isTenmsAuthConfigured = () => Boolean(getTenmsClientId());
 
 export type TenmsUser = {
   id: string;
@@ -59,56 +63,4 @@ export function useTenmsUser() {
   }, []);
 
   return { user, ready };
-}
-
-/** Opens the 10MS login popup and resolves with the signed-in student. */
-export function loginWithTenms(): Promise<TenmsUser> {
-  return new Promise((resolve, reject) => {
-    if (!isTenmsAuthConfigured()) {
-      reject(new Error("10MS login SDK is not configured yet."));
-      return;
-    }
-    const redirectUri = `${window.location.origin}/auth/callback`;
-    const url = new URL(TENMS_AUTH_URL!);
-    url.searchParams.set("client_id", TENMS_CLIENT_ID!);
-    url.searchParams.set("redirect_uri", redirectUri);
-    url.searchParams.set("response_type", "code");
-
-    const popup = window.open(url.toString(), "tenms-login", "width=520,height=680");
-    if (!popup) {
-      reject(new Error("Popup blocked. Allow popups and try again."));
-      return;
-    }
-
-    let poll: number | undefined;
-    const cleanup = () => {
-      window.removeEventListener("message", onMessage);
-      if (poll !== undefined) window.clearInterval(poll);
-    };
-
-    function onMessage(event: MessageEvent) {
-      if (event.origin !== window.location.origin) return;
-      if (event.data?.type !== "tenms-auth") return;
-      cleanup();
-      popup!.close();
-      if (event.data.user?.id) {
-        const user = event.data.user as TenmsUser;
-        setTenmsUser(user);
-        resolve(user);
-      } else {
-        reject(new Error(event.data.error ?? "Login failed."));
-      }
-    }
-
-    window.addEventListener("message", onMessage);
-    poll = window.setInterval(() => {
-      if (!popup.closed) return;
-      cleanup();
-      reject(new Error("Login window closed."));
-    }, 500);
-  });
-}
-
-export function logoutTenms() {
-  setTenmsUser(null);
 }

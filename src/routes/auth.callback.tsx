@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { relayTenmsPopupCallback } from "@/lib/sdk-auth";
 
 export const Route = createFileRoute("/auth/callback")({
   ssr: false,
@@ -14,31 +15,14 @@ export const Route = createFileRoute("/auth/callback")({
   component: AuthCallback,
 });
 
+// The opener's SDK reads ?code= from this popup, exchanges it and closes the popup,
+// so this page must not close itself or touch the URL.
 function AuthCallback() {
   const [message, setMessage] = useState("লগইন সম্পন্ন হচ্ছে...");
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const error = params.get("error");
-
-    // TODO(10MS SDK): if the provider returns a `code`, exchange it for the
-    // user profile here (or in a server function) before posting the message.
-    const user = error
-      ? null
-      : {
-          id: params.get("user_id") ?? params.get("sub") ?? params.get("code") ?? "",
-          name: params.get("name") ?? undefined,
-          phone: params.get("phone") ?? undefined,
-          email: params.get("email") ?? undefined,
-        };
-
-    window.opener?.postMessage(
-      { type: "tenms-auth", user: user?.id ? user : null, error },
-      window.location.origin,
-    );
-
-    if (window.opener) window.close();
-    else setMessage(error ? "লগইন সম্পন্ন হয়নি।" : "লগইন সম্পন্ন হয়েছে, এই উইন্ডোটি বন্ধ করো।");
+    relayTenmsPopupCallback();
+    if (!window.opener) setMessage("লগইন সম্পন্ন হয়নি। আবার চেষ্টা করো।");
   }, []);
 
   return (

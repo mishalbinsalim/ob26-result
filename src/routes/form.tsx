@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 import { Toaster, toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { SiteHeader } from "@/components/SiteHeader";
-import { isTenmsAuthConfigured, loginWithTenms, useTenmsUser } from "@/lib/tenms-auth";
+import { isTenmsAuthConfigured, useTenmsUser } from "@/lib/tenms-auth";
+import { loginWithTenms } from "@/lib/sdk-auth";
 import loginIconAsset from "@/assets/login-icon.svg.asset.json";
 
 export const Route = createFileRoute("/form")({
